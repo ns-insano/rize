@@ -20,6 +20,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run dist:win
+      - name: Smoke-test packaged app
+        run: node scripts/smoke-packaged.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: rize-windows-x64
