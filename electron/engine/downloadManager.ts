@@ -15,9 +15,17 @@ import type { DownloadItem, MediaFormat, MediaQuality, QueuePriority, SegmentSta
 // Avoid slow IPv6 Happy Eyeballs stalls on Windows consumer ISPs (measured 489ms vs 1244ms TTFB)
 dns.setDefaultResultOrder('ipv4first');
 
+function headersForTarget(headers: Record<string, string> | undefined, source: string, target: string) {
+  if (!headers || new URL(source).origin === new URL(target).origin) return headers;
+  return Object.fromEntries(Object.entries(headers).filter(([key]) =>
+    !['authorization', 'cookie', 'referer'].includes(key.toLowerCase())
+  ));
+}
+
 interface ProbeResult {
   response?: http.IncomingMessage;
   prefixBytes?: number;
+  contentType?: string;
   validator?: string;
   finalUrl: string;
   totalBytes: number;
@@ -120,6 +128,7 @@ export class DownloadManager {
   private readonly formatChecks = new Map<string, Promise<MediaFormats>>();
   private readonly pendingProbes = new Map<string, AbortController>();
   private readonly running = new Map<string, Promise<void>>();
+  private readonly unconfirmedBrowserFiles = new Map<string, string>();
   private readonly requestHeaders = new Map<string, Record<string, string>>();
   private readonly savedSegments = new Map<string, SegmentState[]>();
   private focusedId: string | null = null;
@@ -211,7 +220,8 @@ export class DownloadManager {
     format: MediaFormat = 'auto',
     startPaused = false,
     description?: string,
-    quality: MediaQuality = 'best'
+    quality: MediaQuality = 'best',
+    verifyBrowserResponse = false
   ): Promise<DownloadItem> {
     const trimmed = rawUrl.trim();
     let parsedUrl: URL;
@@ -246,6 +256,7 @@ export class DownloadManager {
       speedBps: 0,
       peakSpeedBps: 0,
       etaSeconds: null,
+      verifyBrowserResponse: verifyBrowserResponse || undefined,
       status: startPaused ? 'paused' : 'queued',
       priority: 'normal',
       requestedFileName: customFileName?.trim() || undefined,
@@ -412,6 +423,27 @@ export class DownloadManager {
     item.priority = priority === 'high' ? 'high' : 'normal';
     this.persistState();
     this.pumpQueue();
+    this.emit();
+  }
+
+  public async discardBrowserHandoff(id: string): Promise<void> {
+    await this.removeDownload(id);
+    const file = this.unconfirmedBrowserFiles.get(id);
+    this.unconfirmedBrowserFiles.delete(id);
+    if (file) await fs.promises.unlink(file).catch(() => undefined);
+  }
+
+  public acceptBrowserHandoff(id: string): void {
+    this.unconfirmedBrowserFiles.delete(id);
+    const item = this.items.get(id);
+    if (item) item.verifyBrowserResponse = undefined;
+    this.persistState();
+  }
+
+  public announceBrowserDownload(id: string): void {
+    const item = this.items.get(id);
+    if (!item) return;
+    item.browserHandoffAt = Date.now();
     this.emit();
   }
 
@@ -727,6 +759,10 @@ export class DownloadManager {
       probe.response?.destroy();
       return;
     }
+    if (item.verifyBrowserResponse && /^text\/html\b/i.test(probe.contentType ?? '')) {
+      probe.response?.destroy();
+      throw new Error('The server returned a web page. Continue in your browser.');
+    }
     const wasStarted = item.segments.length > 0;
     const existing = wasStarted ? fs.statSync(item.savePath, { throwIfNoEntry: false }) : undefined;
     const canContinue = Boolean(
@@ -743,7 +779,7 @@ export class DownloadManager {
         segment.status = segment.downloaded >= length ? 'done' : 'pending';
       }
       item.downloadedBytes = item.segments.reduce((total, segment) => total + segment.downloaded, 0);
-      await this.runTransfer(item, extraHeaders);
+      await this.runTransfer(item, headersForTarget(extraHeaders, item.url, item.finalUrl));
       return;
     }
     item.downloadedBytes = 0;
@@ -794,7 +830,7 @@ export class DownloadManager {
     // Invalidate any previous checkpoint before opening the destination with truncation.
     this.persistState();
     try {
-      await this.runTransfer(item, extraHeaders, probe.response, Boolean(customFileName), true);
+      await this.runTransfer(item, headersForTarget(extraHeaders, item.url, item.finalUrl), probe.response, Boolean(customFileName), true);
     } finally {
       if (probe.response && !probe.response.complete) probe.response.destroy();
     }
@@ -812,7 +848,9 @@ export class DownloadManager {
     item.error = undefined;
 
     fs.mkdirSync(path.dirname(item.savePath), { recursive: true });
-    const fileHandle = await fs.promises.open(item.savePath, restart ? 'w+' : 'r+');
+    const awaitingBrowser = restart && item.verifyBrowserResponse && !item.downloadedBytes;
+    const fileHandle = await fs.promises.open(item.savePath, awaitingBrowser ? 'wx+' : restart ? 'w+' : 'r+');
+    if (awaitingBrowser) this.unconfirmedBrowserFiles.set(item.id, item.savePath);
 
     // Pre-allocate full file size on NTFS to eliminate filesystem metadata lock contention across 16-32 streams
     if (restart && item.supportsRanges && item.totalBytes > 0) {
@@ -1071,7 +1109,7 @@ export class DownloadManager {
       'User-Agent': USER_AGENT,
       Accept: '*/*',
       Connection: 'keep-alive',
-      ...(transfer.extraHeaders || {}),
+      ...(headersForTarget(transfer.extraHeaders, item.url, item.finalUrl) || {}),
     };
     const rangeEnd = seg.end;
     if (item.supportsRanges && rangeEnd >= 0) {
@@ -1507,7 +1545,7 @@ export class DownloadManager {
           ) {
             res.resume();
             const nextUrl = new URL(res.headers.location, rawUrl).toString();
-            this.probeUrl(nextUrl, redirects + 1, extraHeaders, signal, keepPrefix).then(resolve).catch(reject);
+            this.probeUrl(nextUrl, redirects + 1, headersForTarget(extraHeaders, rawUrl, nextUrl), signal, keepPrefix).then(resolve).catch(reject);
             return;
           }
 
@@ -1567,6 +1605,7 @@ export class DownloadManager {
             validator: etag?.startsWith('"') ? etag : undefined,
             response: res.statusCode === 200 || prefixBytes ? res : undefined,
             prefixBytes,
+            contentType: res.headers['content-type'],
             totalBytes,
             supportsRanges,
             fileName,
@@ -1609,7 +1648,7 @@ export class DownloadManager {
             redirects < 8
           ) {
             const nextUrl = new URL(res.headers.location, rawUrl).toString();
-            this.probeWithHeadFallback(nextUrl, redirects + 1, extraHeaders, signal).then(resolve).catch(reject);
+            this.probeWithHeadFallback(nextUrl, redirects + 1, headersForTarget(extraHeaders, rawUrl, nextUrl), signal).then(resolve).catch(reject);
             return;
           }
           if (res.statusCode && res.statusCode >= 400) {

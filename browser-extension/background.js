@@ -6,17 +6,28 @@ const extensionVersion = browserApi.runtime.getManifest().version;
 const reportVersion = () => fetch(`${RIZE_API}/api/ping?extensionVersion=${extensionVersion}`).catch(() => undefined);
 browserApi.runtime.onStartup.addListener(reportVersion);
 
-const DEFAULT_CONFIG = {
-  enabled: true,
-  minSizeBytes: 1024 * 1024, // 1 MB minimum for auto-catch (skip tiny HTML/icons)
-};
-
 async function getConfig() {
-  const stored = await browserApi.storage.local.get(['enabled', 'minSizeBytes']);
+  const config = await browserApi.storage.local.get(['enabled', 'minSizeBytes', 'showProgress']);
   return {
-    enabled: stored.enabled !== undefined ? stored.enabled : DEFAULT_CONFIG.enabled,
-    minSizeBytes: stored.minSizeBytes !== undefined ? stored.minSizeBytes : DEFAULT_CONFIG.minSizeBytes,
+    enabled: config.enabled ?? true,
+    minSizeBytes: config.minSizeBytes ?? 0,
+    showProgress: config.showProgress ?? true,
   };
+}
+
+async function supportsHandoff() {
+  try {
+    const response = await fetch(`${RIZE_API}/api/ping?extensionVersion=${extensionVersion}`, {
+      signal: AbortSignal.timeout(900),
+    });
+    return response.ok && (await response.json()).browserHandoff === 1;
+  } catch {
+    return false;
+  }
+}
+
+function reportHandoff(message) {
+  void browserApi.storage.local.set({ latestHandoff: message }).catch(() => undefined);
 }
 
 async function getCookieHeader(url) {
@@ -29,11 +40,11 @@ async function getCookieHeader(url) {
   }
 }
 
-async function sendToRize(url, fileName, referer, format, quality) {
+async function sendToRize(url, fileName, referer, format, quality, options = {}) {
   const cookie = format === "mp4" || format === "mp3" ? undefined : await getCookieHeader(url);
   const res = await fetch(`${RIZE_API}/api/downloads/add?extensionVersion=${extensionVersion}`, {
     method: 'POST',
-    signal: AbortSignal.timeout(3500),
+    signal: AbortSignal.timeout(options.browserHandoff ? 5500 : 3500),
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       url,
@@ -42,6 +53,8 @@ async function sendToRize(url, fileName, referer, format, quality) {
       cookie,
       format: format || 'auto',
       quality: quality || 'best',
+      browserHandoff: options.browserHandoff === true,
+      showProgress: options.showProgress ?? (await getConfig()).showProgress,
     }),
   });
   const result = await res.json();
@@ -111,28 +124,32 @@ contextMenus.onClicked.addListener(async (info) => {
 browserApi.downloads.onCreated.addListener(async (item) => {
   const config = await getConfig();
   const url = item.finalUrl || item.url;
-  if (!config.enabled || !/^https?:\/\//i.test(url)) return;
-  if (item.fileSize > 0 && item.fileSize < config.minSizeBytes) return;
+  if (!config.enabled || !/^https?:\/\//i.test(url) || item.paused || item.state !== 'in_progress') return;
+  if (item.danger && !['safe', 'deepScannedSafe'].includes(item.danger)) return;
 
-  // Pause the browser copy during handoff. Resume it if Rize cannot take over.
+  const name = item.filename?.split(/[\\/]/).pop() || new URL(url).pathname.split('/').pop() || '';
+  // Keep installers, scripts, and web pages with the browser's own download checks.
+  if (/\.(exe|msi|msix|appx|com|bat|cmd|ps1|scr|js|vbs|lnk|jar|html?|svg)$/i.test(name)
+      || /msdownload|portable-executable|text\/html/i.test(item.mime || '')) return;
+  const bytes = item.totalBytes > 0 ? item.totalBytes : item.fileSize;
+  if (config.minSizeBytes > 0 && (!(bytes > 0) || bytes < config.minSizeBytes)) return;
+  if (!await supportsHandoff()) return;
+
   try {
     await browserApi.downloads.pause(item.id);
   } catch {
     return;
   }
-
   try {
-    const fileName = item.filename?.split(/[\\/]/).pop();
-    await sendToRize(url, fileName, item.referrer);
+    const result = await sendToRize(url, item.filename?.split(/[\\/]/).pop(), item.referrer, 'auto', 'best', {
+      browserHandoff: true,
+      showProgress: config.showProgress,
+    });
+    await browserApi.downloads.cancel(item.id);
+    await browserApi.downloads.erase({ id: item.id }).catch(() => undefined);
+    reportHandoff('Sent to RDA: ' + result.fileName);
   } catch {
     await browserApi.downloads.resume(item.id).catch(() => undefined);
-    return;
-  }
-
-  try {
-    await browserApi.downloads.cancel(item.id);
-    await browserApi.downloads.erase({ id: item.id });
-  } catch {
-    // The browser entry may have been removed while Rize accepted the request.
+    reportHandoff('Continued in your browser: ' + (name || 'download'));
   }
 });

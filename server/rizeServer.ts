@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import os from 'os';
 import { execFile, spawn } from 'child_process';
+import { setTimeout as delay } from 'node:timers/promises';
 import { version } from '../package.json';
 import { version as extensionVersion } from '../browser-extension/manifest.json';
 import { DownloadManager } from '../electron/engine/downloadManager';
@@ -140,7 +141,7 @@ export const server = http.createServer(async (req, res) => {
     const reported = urlObj.searchParams.get('extensionVersion');
     if (reported && /^\d+\.\d+\.\d+$/.test(reported)) connectedExtension = reported;
     if (pathname === '/api/ping' && method === 'GET') {
-      return sendJson(res, 200, { ok: true, name: 'Rize', version });
+      return sendJson(res, 200, { ok: true, name: 'Rize', version, browserHandoff: 1 });
     }
     if (pathname === '/api/versions' && method === 'GET') {
       return sendJson(res, 200, {
@@ -272,6 +273,7 @@ export const server = http.createServer(async (req, res) => {
     if (pathname === '/api/downloads/add' && method === 'POST') {
       const body = await readJsonBody(req);
       const url = String(body.url || '');
+      const browserHandoff = body.browserHandoff === true;
       const connections = Number(body.connections || settings.defaultConnections);
       const saveDir = String((fromExtension ? undefined : body.saveDir) || settings.downloadDir);
       const fileName = body.fileName ? String(body.fileName) : undefined;
@@ -292,8 +294,23 @@ export const server = http.createServer(async (req, res) => {
         format,
         Boolean(body.startPaused),
         body.description ? String(body.description) : undefined,
-        quality
+        quality,
+        browserHandoff
       );
+      if (browserHandoff) {
+        const deadline = Date.now() + 4000;
+        while (!res.destroyed && Date.now() < deadline && !item.downloadedBytes
+            && (item.status === 'probing' || item.status === 'downloading')) {
+          await delay(50);
+        }
+        if (res.destroyed || (item.status !== 'completed' && !(item.status === 'downloading' && item.downloadedBytes > 0))) {
+          await downloadManager.discardBrowserHandoff(item.id);
+          if (!res.destroyed) return sendJson(res, 409, { error: 'RDA could not start this file. The browser will continue.' });
+          return;
+        }
+        downloadManager.acceptBrowserHandoff(item.id);
+      }
+      if (body.showProgress === true) downloadManager.announceBrowserDownload(item.id);
       return sendJson(res, 200, item);
     }
     if (pathname === '/api/downloads/pause' && method === 'POST') {

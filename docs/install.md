@@ -1,11 +1,11 @@
 # Install RDA on Windows
 
-RDA stands for **Rize Download Accelerator**. Beta 2 targets Windows 10 and 11 on x64 PCs.
+RDA stands for **Rize Download Accelerator**. Beta 3 targets Windows 10 and 11 on x64 PCs.
 
 ## 1. Install the app
 
-1. Open the [RDA Beta 2 release](https://github.com/ns-insano/rize/releases/tag/v1.3.0-beta.2).
-2. Download **Rize-Setup-1.3.0-beta.2.exe** from **Assets**.
+1. Open the [RDA Beta 3 release](https://github.com/ns-insano/rize/releases/tag/v1.3.0-beta.3).
+2. Download **Rize-Setup-1.3.0-beta.3.exe** from **Assets**.
 3. Run the installer and follow its prompts. The beta is unsigned, so Windows may identify it as an unknown publisher.
 4. Open **Rize** from the Start menu or desktop. The version appears in the status bar and under **Help → Versions**.
 
@@ -30,10 +30,13 @@ Keep RDA open while using the extension.
 
 ### Chrome and Edge
 
-1. In RDA, open **Help → Browser extension**, then choose your browser. You can also download and extract **Rize-Browser-Extension-1.5.0.zip** from the [release](https://github.com/ns-insano/rize/releases/tag/v1.3.0-beta.2).
+1. In RDA, open **Help → Browser extension**, then choose your browser. You can also download and extract **Rize-Browser-Extension-1.6.0.zip** from the [release](https://github.com/ns-insano/rize/releases/tag/v1.3.0-beta.3).
 2. Open `chrome://extensions` in Chrome or `edge://extensions` in Edge.
 3. Enable **Developer mode**, choose **Load unpacked**, and select the folder containing `manifest.json`.
 4. Open the extension popup to check that it says **Connected**. Refresh any video tabs already open.
+5. Turn on **Catch browser downloads**. Choose a minimum file size and whether to show progress in the RDA window. If RDA is closed or cannot start the file, the browser keeps the download.
+
+Automatic handoff covers supported HTTP and HTTPS files. Browser-generated files, web pages, and installer or script links stay with the browser. Use **Download with Rize** from the right-click menu for a direct link you intentionally want to send to RDA.
 
 [Chrome’s unpacked extension guide](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world)
 
@@ -59,4 +62,4 @@ Keep RDA open while using the extension.
 | The extension says Offline | Open RDA and check the popup again. If you updated the extension files, reload it from the browser’s Extensions page. |
 | A job says Waiting in queue | Start the queue or wait for a free slot or the scheduled start. |
 | MP3 or a higher resolution is missing | Check **Help → Versions** for the media tools and confirm the source offers the requested format. |
-| You want to verify the installer file | Compare its SHA-256 with `SHA256SUMS.txt` from the same release. In PowerShell, use `Get-FileHash .\Rize-Setup-1.3.0-beta.2.exe`. |
+| You want to verify the installer file | Compare its SHA-256 with `SHA256SUMS.txt` from the same release. In PowerShell, use `Get-FileHash .\Rize-Setup-1.3.0-beta.3.exe`. |

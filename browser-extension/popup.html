@@ -1,90 +1,46 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <title>Rize Integration</title>
-    <style>
-      body {
-        margin: 0;
-        width: 300px;
-        background: #0a0c0f;
-        color: #f3f5f8;
-        font-family: 'Segoe UI', system-ui, sans-serif;
-        font-size: 13px;
-        padding: 14px;
-      }
-      .top {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding-bottom: 12px;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.09);
-      }
-      .brand {
-        display: flex;
-        align-items: center;
-        gap: 9px;
-        font-weight: 700;
-        font-size: 15px;
-      }
-      .status {
-        font-size: 11px;
-        font-weight: 600;
-        padding: 2px 8px;
-        border-radius: 999px;
-        background: rgba(239, 68, 68, 0.16);
-        color: #ef4444;
-      }
-      .status.online {
-        background: rgba(34, 197, 94, 0.16);
-        color: #22c55e;
-      }
-      .row {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 12px 0;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-      }
-      .sub {
-        font-size: 11px;
-        color: #8c96a5;
-        margin-top: 2px;
-      }
-      .btn {
-        margin-top: 12px;
-        width: 100%;
-        height: 34px;
-        border-radius: 6px;
-        border: none;
-        background: #f59e0b;
-        color: #0b0d10;
-        font-weight: 700;
-        cursor: pointer;
-      }
-      .btn:hover {
-        background: #fbbf24;
-      }
-    </style>
-  </head>
-  <body>
-    <div class="top">
-      <div class="brand">
-        <img src="icons/icon48.png" width="24" height="24" alt="Rize" style="border-radius: 5px" />
-        <span>Rize Catcher</span>
-      </div>
-      <span id="status-badge" class="status">Offline</span>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RDA Browser Integration</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <img src="icons/icon48.png" width="32" height="32" alt="">
+      <div><h1>RDA</h1><p>Browser integration</p></div>
     </div>
+    <button id="connection" class="connection" type="button" aria-label="Refresh RDA connection"><span id="status-badge" role="status">Checking</span></button>
+  </header>
 
-    <label class="row" style="cursor: pointer">
-      <div>
-        <div style="font-weight: 600">Auto-catch downloads</div>
-        <div class="sub">Send Chrome downloads straight to Rize</div>
-      </div>
-      <input id="toggle-enabled" type="checkbox" checked />
+  <main>
+    <label class="row switch-row" for="toggle-enabled">
+      <span><strong>Catch browser downloads</strong><small>Send supported files to RDA</small></span>
+      <input id="toggle-enabled" type="checkbox" disabled>
     </label>
+    <div class="row detail">
+      <label for="min-size">Minimum size</label>
+      <select id="min-size" disabled>
+        <option value="0">All supported sizes</option>
+        <option value="1048576">1 MB</option>
+        <option value="10485760">10 MB</option>
+        <option value="104857600">100 MB</option>
+      </select>
+    </div>
+    <label class="row detail" for="show-progress">
+      <span>Show progress in RDA</span>
+      <input id="show-progress" type="checkbox" disabled>
+    </label>
+    <p id="connection-note" class="note" role="status">Checking the desktop app…</p>
+  </main>
 
-    <button id="open-rize" class="btn" type="button">Open Rize App</button>
-    <script src="popup.js"></script>
-  </body>
+  <footer>
+    <p id="latest" class="latest" hidden></p>
+    <button id="open-rize" class="open" type="button">Open RDA</button>
+    <a href="https://github.com/ns-insano/rize/blob/main/docs/install.md" target="_blank" rel="noopener">Setup guide</a>
+  </footer>
+  <script src="popup.js"></script>
+</body>
 </html>

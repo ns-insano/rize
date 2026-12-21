@@ -32,6 +32,8 @@ export interface DownloadItem {
   activeConnections?: number;
   requestedConnections?: number;
   turboFocused?: boolean;
+  browserHandoffAt?: number;
+  verifyBrowserResponse?: boolean;
   priority?: QueuePriority;
   resumeOnRestart?: boolean;
   validator?: string;

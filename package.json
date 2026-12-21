@@ -1,6 +1,6 @@
 {
   "name": "rize",
-  "version": "1.3.0-beta.2",
+  "version": "1.3.0-beta.3",
   "description": "Open-source multi-stream download accelerator, DNS benchmarker, and Windows network optimizer.",
   "author": "Rize Contributors",
   "license": "MIT",

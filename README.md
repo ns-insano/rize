@@ -2,14 +2,14 @@
   <img src="public/rize-icon.png" width="72" height="72" alt="RDA globe and download arrow">
   <h1>RDA | Rize Download Accelerator</h1>
   <p>A free, open-source Windows download manager with parallel transfers, a queue, and browser integration.</p>
-  <p><a href="https://github.com/ns-insano/rize/releases/tag/v1.3.0-beta.2"><strong>Download Beta 2 for Windows x64</strong></a> · <a href="docs/install.md">Installation guide</a> · <a href="docs/comparison.md">IDM speeds and screenshots</a></p>
+  <p><a href="https://github.com/ns-insano/rize/releases/tag/v1.3.0-beta.3"><strong>Download Beta 3 for Windows x64</strong></a> · <a href="docs/install.md">Installation guide</a> · <a href="docs/comparison.md">IDM speeds and screenshots</a></p>
 </div>
 
-![RDA Beta 2 on Windows showing the download list, queue, and Turbo controls](docs/images/rize-windows-beta.png)
+![RDA on Windows showing the download list, queue, and Turbo controls](docs/images/rize-windows-beta.png)
 
 ## Download and start
 
-1. Download **Rize-Setup-1.3.0-beta.2.exe** from the [beta release](https://github.com/ns-insano/rize/releases/tag/v1.3.0-beta.2) and run it on Windows 10 or 11 (64-bit).
+1. Download **Rize-Setup-1.3.0-beta.3.exe** from the [beta release](https://github.com/ns-insano/rize/releases/tag/v1.3.0-beta.3) and run it on Windows 10 or 11 (64-bit).
 2. Open **Rize** from the Start menu or desktop.
 3. Paste a direct file link into the main window, or use **Add URL** to choose a save location.
 

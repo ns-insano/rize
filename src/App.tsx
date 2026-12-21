@@ -76,6 +76,7 @@ export default function App() {
   const [pendingInfo, setPendingInfo] = useState<{ url: string; format: MediaFormat; quality?: MediaQuality } | null>(null);
   const completionActions = useRef(new Map<string, CompletionOptions>());
   const [deleteTargets, setDeleteTargets] = useState<DownloadItem[]>([]);
+  const browserNotices = useRef(new Set<string>());
   const [progressId, setProgressId] = useState<string | null>(null);
   const [folderPicker, setFolderPicker] = useState<{
     initialDir: string;
@@ -186,6 +187,19 @@ export default function App() {
     () => (progressId ? downloads.find((d) => d.id === progressId) || null : null),
     [downloads, progressId]
   );
+
+  useEffect(() => {
+    const received = downloads.find(item => item.browserHandoffAt
+      && Date.now() - item.browserHandoffAt < 8000 && !browserNotices.current.has(item.id));
+    if (!received) return;
+    browserNotices.current.add(received.id);
+    if (!progressId && !showAddUrl && !pendingInfo && !configTab && !showQueue && !showBatchModal
+      && !folderPicker && !deleteTargets.length && !showExtModal && !helpTopic && !showVersions) {
+      setSelectedIds([received.id]);
+      setProgressId(received.id);
+    }
+  }, [downloads, progressId, showAddUrl, pendingInfo, configTab, showQueue, showBatchModal,
+    folderPicker, deleteTargets, showExtModal, helpTopic, showVersions]);
 
   const selectedDownload = selectedDownloads[selectedDownloads.length - 1] || null;
 
